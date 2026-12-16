@@ -203,6 +203,23 @@ public static class PlayerDetailsPrefabBuilder
         contentRect.anchoredPosition = Vector2.zero;
         contentRect.sizeDelta = new Vector2(0f, 120f);
 
+        // Height driven HERE in plain Unity layout code, NOT in Udon.
+        // TMP preferredHeight is not exposed to Udon, and lines*lineHeight
+        // under-counts wrapped lines. ContentSizeFitter reads TMP's real
+        // preferred height (incl. word-wrap) natively, so Content grows
+        // and the ScrollRect has something to scroll.
+        VerticalLayoutGroup layoutGroup = contentObj.AddComponent<VerticalLayoutGroup>();
+        layoutGroup.childAlignment = TextAnchor.UpperLeft;
+        layoutGroup.childControlWidth = true;
+        layoutGroup.childControlHeight = true;
+        layoutGroup.childForceExpandWidth = true;
+        layoutGroup.childForceExpandHeight = false;
+        layoutGroup.spacing = 0f;
+        layoutGroup.padding = new RectOffset(8, 8, 4, 4);
+        ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
         GameObject textObj = new GameObject("BodyText");
         textObj.transform.SetParent(contentObj.transform, false);
         tmpText = textObj.AddComponent<TextMeshProUGUI>();
@@ -213,20 +230,12 @@ public static class PlayerDetailsPrefabBuilder
         tmpText.enableWordWrapping = true;
 
         RectTransform textRect = textObj.GetComponent<RectTransform>();
-        // Top-anchored, full-width: height comes from TMP preferredHeight
-        // (measured by the logger), not from stretching to the Content rect.
-        // Full-stretch here made wrapping / preferredHeight circular, which
-        // is why long lines were clipped instead of scrolling.
-        textRect.anchorMin = new Vector2(0f, 1f);
-        textRect.anchorMax = new Vector2(1f, 1f);
-        textRect.pivot = new Vector2(0.5f, 1f);
-        textRect.anchoredPosition = new Vector2(0f, -4f);
-        textRect.sizeDelta = new Vector2(-16f, 0f);
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        // Layout-controlled by VerticalLayoutGroup + ContentSizeFitter.
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
 
-        // --- Vertical scrollbar (VRChat / world-space friendly) ---
-        // ScrollRect alone scrolls with a laser pointer, but without a visible
-        // scrollbar players have no affordance / grab target, and no way to
-        // tell how much content is below the fold.
         GameObject scrollbarObj = new GameObject("Scrollbar Vertical");
         scrollbarObj.transform.SetParent(scrollObj.transform, false);
         RectTransform scrollbarRect = scrollbarObj.AddComponent<RectTransform>();
@@ -235,13 +244,10 @@ public static class PlayerDetailsPrefabBuilder
         scrollbarRect.pivot = new Vector2(1f, 0.5f);
         scrollbarRect.sizeDelta = new Vector2(16f, 0f);
         scrollbarRect.anchoredPosition = Vector2.zero;
-
         Image scrollbarBg = scrollbarObj.AddComponent<Image>();
         scrollbarBg.color = new Color(0.15f, 0.15f, 0.15f, 0.9f);
-
         Scrollbar scrollbar = scrollbarObj.AddComponent<Scrollbar>();
         scrollbar.direction = Scrollbar.Direction.BottomToTop;
-
         GameObject handleObj = new GameObject("Handle");
         handleObj.transform.SetParent(scrollbarObj.transform, false);
         RectTransform handleRect = handleObj.AddComponent<RectTransform>();
@@ -249,13 +255,10 @@ public static class PlayerDetailsPrefabBuilder
         handleRect.anchorMax = Vector2.one;
         handleRect.offsetMin = new Vector2(2f, 2f);
         handleRect.offsetMax = new Vector2(-2f, -2f);
-
         Image handleImg = handleObj.AddComponent<Image>();
         handleImg.color = new Color(0.65f, 0.65f, 0.65f, 1f);
         scrollbar.handleRect = handleRect;
         scrollbar.targetGraphic = handleImg;
-
-        // Shrink the viewport so text never slides under the scrollbar.
         viewportRect.offsetMax = new Vector2(-18f, 0f);
 
         scrollRect.viewport = viewportRect;
