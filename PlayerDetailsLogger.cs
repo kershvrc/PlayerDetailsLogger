@@ -22,6 +22,8 @@ public class PlayerDetailsLogger : UdonSharpBehaviour
     [Header("Settings")]
     public float refreshInterval = 1.0f;
     public int maxEventLines = 30;
+    // Kept for inspector compatibility. Content height is now measured
+    // from TMP preferredHeight, so these no longer drive sizing.
     public float lineHeight = 32f;
     public float logLineHeight = 24f;
 
@@ -239,7 +241,10 @@ public class PlayerDetailsLogger : UdonSharpBehaviour
             }
 
             detailsText.text = shown > 0 ? body : "No players in instance";
-            UpdateContentHeight(detailsContentRect, Mathf.Max(1, shown) * lineHeight + 16f);
+            // Measure the real rendered height (accounts for word-wrap,
+            // long names, rich-text tags). lines * lineHeight under-counted
+            // wrapped lines, so content was clipped instead of scrolling.
+            UpdateContentHeight(detailsContentRect, detailsText);
         }
 
         if (eventLogText != null)
@@ -247,7 +252,7 @@ public class PlayerDetailsLogger : UdonSharpBehaviour
             if (_eventCount == 0)
             {
                 eventLogText.text = "No join/leave events yet";
-                UpdateContentHeight(eventLogContentRect, logLineHeight + 12f);
+                UpdateContentHeight(eventLogContentRect, eventLogText);
             }
             else
             {
@@ -257,17 +262,27 @@ public class PlayerDetailsLogger : UdonSharpBehaviour
                     logBody = i == 0 ? _eventLines[i] : $"{logBody}\n{_eventLines[i]}";
                 }
                 eventLogText.text = logBody;
-                UpdateContentHeight(eventLogContentRect, _eventCount * logLineHeight + 12f);
+                UpdateContentHeight(eventLogContentRect, eventLogText);
             }
         }
     }
 
-    private void UpdateContentHeight(RectTransform contentRect, float desiredHeight)
+    private void UpdateContentHeight(RectTransform contentRect, TextMeshProUGUI text)
     {
-        if (contentRect == null) return;
+        if (contentRect == null || text == null) return;
+        // Force TMP to re-layout so preferredHeight reflects the new text
+        // and the current Content width (wrapping). Without this, the
+        // height lags one frame / one rebuild behind.
+        Canvas.ForceUpdateCanvases();
+        // + padding: 4 top + 4 bottom from the Text rect, plus a little slack
+        // so the last line's descenders are never cut off.
+        float desiredHeight = text.preferredHeight + 12f;
         Vector2 size = contentRect.sizeDelta;
         size.y = Mathf.Max(40f, desiredHeight);
         contentRect.sizeDelta = size;
+        // Re-layout once more now the Content height changed, then keep
+        // the log pinned to the bottom if it was already there.
+        Canvas.ForceUpdateCanvases();
     }
 
     private void ScrollLogToBottom()
